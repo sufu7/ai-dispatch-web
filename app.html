@@ -1,0 +1,35 @@
+  <aside>
+    <div class="bar"><h1>工作台</h1><button id="lockbtn" class="quiet">鎖定</button></div>
+    <button id="new" class="primary">交辦新任務</button>
+    <nav id="list" aria-label="任務"></nav>
+    <button id="toggle" class="quiet">看已結束的任務</button>
+  </aside>
+  <section id="view" aria-live="polite">
+    <form id="compose" autocomplete="off">
+      <h2>交辦新任務</h2>
+      <label for="title">標題</label>
+      <input id="title" maxlength="200" required placeholder="例如：整理三家雲端硬碟的方案比較">
+      <label for="body">需求內容</label>
+      <textarea id="body" rows="10" required placeholder="想要什麼結果、給誰用、有什麼限制，用平常講話的方式寫就好。"></textarea>
+      <div class="row">
+        <label>誰來做
+          <select id="worker"><option>自動</option><option>Gemini</option><option>Claude</option><option>本地模型</option></select>
+        </label>
+        <label>重要程度
+          <select id="importance"><option>一般</option><option value="重要">重要（多一次 Claude 終審）</option></select>
+        </label>
+      </div>
+      <p class="hint">內容會存在你的私人 repo。帳密、個資、公司機密請不要貼。</p>
+      <button class="primary">送出</button>
+    </form>
+    <article id="task" hidden>
+      <header><h2 id="tname"></h2><div class="row"><span id="tstate" class="tag"></span>
+        <button id="cancel" class="quiet">取消執行</button><button id="close" class="quiet">結束這件</button></div></header>
+      <div id="thread"></div>
+      <form id="reply" autocomplete="off">
+        <label for="rbody">要修改或補充</label>
+        <textarea id="rbody" rows="4" required></textarea>
+        <button class="primary">送出留言</button>
+      </form>
+    </article>
+  </section>
