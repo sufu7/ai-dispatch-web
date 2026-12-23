@@ -1,4 +1,3 @@
-// 網頁和 setup.mjs 共用：用通關密語加解密 GitHub 鑰匙。
 const enc = new TextEncoder(), dec = new TextDecoder();
 const b64 = (u8) => btoa(String.fromCharCode(...u8));
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
