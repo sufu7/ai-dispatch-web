@@ -1,5 +1,5 @@
-// 鑰匙與內容只放在記憶體：不寫 cookie、localStorage 或任何瀏覽器儲存空間。重新整理就要再輸入密語。
 import { open } from "./crypto.js";
+if (top !== self) { document.documentElement.replaceChildren(); throw new Error("不能嵌入"); }
 
 const $ = (id) => document.getElementById(id);
 const API = "https://api.github.com";
@@ -24,8 +24,6 @@ function toast(text) {
   clearTimeout(toast.t);
   toast.t = setTimeout(() => ($("toast").hidden = true), 5000);
 }
-
-// 執行期間停用按鈕；失敗時保留使用者打的字
 async function busy(form, fn) {
   const buttons = [...form.querySelectorAll("button")];
   buttons.forEach((b) => (b.disabled = true));
@@ -59,7 +57,7 @@ function message(item, mine) {
   const box = document.createElement("div"), head = document.createElement("small"), body = document.createElement("div");
   box.className = mine ? "msg mine" : "msg";
   head.textContent = `${mine ? "你" : "派工器"}・${when(item.created_at)}`;
-  body.innerHTML = item.body_html; // GitHub 已消毒，頁面 CSP 也禁止內嵌腳本
+  body.innerHTML = item.body_html;
   for (const a of body.querySelectorAll("a[href]")) {
     const m = a.href.match(/^https:\/\/github\.com\/[^/]+\/[^/]+\/blob\/[^/]+\/(results\/.+)$/);
     if (m) a.onclick = (e) => { e.preventDefault(); download(m[1]); };
@@ -118,18 +116,60 @@ function compose() {
 }
 
 function lock() {
-  key = null; current = null; seen = "";
+  key = null; current = null; seen = ""; showClosed = false;
   clearInterval(timer);
-  $("list").replaceChildren(); $("thread").replaceChildren();
-  $("compose").reset(); $("reply").reset(); $("tname").textContent = "";
+  $("app").replaceChildren();
   $("app").hidden = true; $("lock").hidden = false; $("pass").value = ""; $("pass").focus();
+}
+async function openApp() {
+  const page = await fetch("app.html", { cache: "no-store", credentials: "omit" });
+  if (!page.ok) throw new Error("介面載入失敗，請重新整理");
+  $("app").innerHTML = await page.text();
+  wire();
+  await loadList();
+}
+
+function wire() {
+  $("compose").onsubmit = (e) => {
+    e.preventDefault();
+    busy(e.target, async () => {
+      const body = `### 需求內容\n\n${$("body").value.trim()}\n\n### 指定誰來做\n\n${$("worker").value}\n\n### 重要程度\n\n${$("importance").value}`;
+      const issue = await api("issues", { method: "POST", body: { title: $("title").value.trim(), body } });
+      e.target.reset();
+      await show(issue.number);
+    });
+  };
+  $("reply").onsubmit = (e) => {
+    e.preventDefault();
+    busy(e.target, async () => {
+      await api(`issues/${current}/comments`, { method: "POST", body: { body: $("rbody").value.trim() } });
+      e.target.reset();
+      await loadTask();
+    });
+  };
+  $("cancel").onclick = () => busy($("task"), async () => {
+    await api(`issues/${current}/comments`, { method: "POST", body: { body: "取消" } });
+    await loadTask();
+  });
+  $("close").onclick = () => busy($("task"), async () => {
+    const closing = $("close").textContent === "結束這件";
+    await api(`issues/${current}`, { method: "PATCH", body: { state: closing ? "closed" : "open" } });
+    closing ? compose() : await show(current);
+  });
+  $("new").onclick = compose;
+  $("lockbtn").onclick = lock;
+  $("toggle").onclick = () => {
+    showClosed = !showClosed;
+    $("toggle").textContent = showClosed ? "看進行中的任務" : "看已結束的任務";
+    loadList().catch((e) => toast(e.message));
+  };
 }
 
 async function tick() {
   if (!key) return;
   if (Date.now() - lastTouch > IDLE_MS) return lock();
   if (document.hidden) return;
-  try { if (current) await loadTask(); await loadList(); } catch { /* 下一輪再試 */ }
+  try { if (current) await loadTask(); await loadList(); } catch { }
 }
 
 $("unlock").onsubmit = (e) => {
@@ -141,47 +181,14 @@ $("unlock").onsubmit = (e) => {
       if (!sealed.ok) throw new Error("這個網頁還沒設定鑰匙");
       const box = await sealed.json();
       try { key = await open($("pass").value, box); } catch { throw new Error("密語不對"); }
-      await loadList();
+      await openApp();
       $("pass").value = ""; $("lockmsg").textContent = "";
       $("lock").hidden = true; $("app").hidden = false;
       lastTouch = Date.now();
       timer = setInterval(tick, 10000);
       compose();
-    } catch (err) { key = null; $("lockmsg").textContent = err.message; }
+    } catch (err) { lock(); $("lockmsg").textContent = err.message; }
   });
-};
-$("compose").onsubmit = (e) => {
-  e.preventDefault();
-  busy(e.target, async () => {
-    const body = `### 需求內容\n\n${$("body").value.trim()}\n\n### 指定誰來做\n\n${$("worker").value}\n\n### 重要程度\n\n${$("importance").value}`;
-    const issue = await api("issues", { method: "POST", body: { title: $("title").value.trim(), body } });
-    e.target.reset();
-    await show(issue.number);
-  });
-};
-$("reply").onsubmit = (e) => {
-  e.preventDefault();
-  busy(e.target, async () => {
-    await api(`issues/${current}/comments`, { method: "POST", body: { body: $("rbody").value.trim() } });
-    e.target.reset();
-    await loadTask();
-  });
-};
-$("cancel").onclick = () => busy($("task"), async () => {
-  await api(`issues/${current}/comments`, { method: "POST", body: { body: "取消" } });
-  await loadTask();
-});
-$("close").onclick = () => busy($("task"), async () => {
-  const closing = $("close").textContent === "結束這件";
-  await api(`issues/${current}`, { method: "PATCH", body: { state: closing ? "closed" : "open" } });
-  closing ? compose() : await show(current);
-});
-$("new").onclick = compose;
-$("lockbtn").onclick = lock;
-$("toggle").onclick = () => {
-  showClosed = !showClosed;
-  $("toggle").textContent = showClosed ? "看進行中的任務" : "看已結束的任務";
-  loadList().catch((e) => toast(e.message));
 };
 for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => (lastTouch = Date.now()));
 addEventListener("pagehide", lock);
